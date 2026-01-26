@@ -316,6 +316,7 @@ pub struct Niri {
     pub single_pixel_buffer_state: SinglePixelBufferState,
 
     pub seat: Seat<State>,
+    pub other_seat: Seat<State>,
     /// Scancodes of the keys to suppress.
     pub suppressed_keys: HashSet<Keycode>,
     /// Button codes of the mouse buttons to suppress.
@@ -2339,6 +2340,10 @@ impl Niri {
         }
         seat.add_pointer();
 
+        let mut other_seat: Seat<State> = seat_state.new_wl_seat(&display_handle, "other");
+        let pointer_handle = other_seat.add_pointer();
+        pointer_handle.set_location(Point::new(300.0, 300.0));
+
         let cursor_shape_manager_state = CursorShapeManagerState::new::<State>(&display_handle);
         let cursor_manager =
             CursorManager::new(&config_.cursor.xcursor_theme, config_.cursor.xcursor_size);
@@ -2504,6 +2509,7 @@ impl Niri {
             single_pixel_buffer_state,
 
             seat,
+            other_seat,
             keyboard_focus: KeyboardFocus::Layout { surface: None },
             layer_shell_on_demand_focus: None,
             idle_inhibiting_surfaces: HashSet::new(),
