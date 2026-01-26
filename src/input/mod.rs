@@ -2797,6 +2797,26 @@ impl State {
     }
 
     fn on_pointer_button<I: InputBackend>(&mut self, event: I::PointerButtonEvent) {
+        if !event.device().name().ends_with("Touchpad") {
+            let pointer = self.niri.other_seat.get_pointer().unwrap();
+            let serial = SERIAL_COUNTER.next_serial();
+            let button_code = event.button_code();
+            let button_state = event.state();
+
+            pointer.button(
+                self,
+                &ButtonEvent {
+                    button: button_code,
+                    state: button_state,
+                    serial,
+                    time: event.time_msec(),
+                },
+            );
+            pointer.frame(self);
+
+            return;
+        }
+
         let pointer = self.niri.seat.get_pointer().unwrap();
 
         let serial = SERIAL_COUNTER.next_serial();
