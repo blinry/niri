@@ -3693,6 +3693,87 @@ impl Niri {
         }
     }
 
+    pub fn render_other_pointer<R: NiriRenderer>(
+        &self,
+        renderer: &mut R,
+        output: &Output,
+        push: &mut dyn FnMut(PointerRenderElements<R>),
+    ) {
+        let _span = tracy_client::span!("Niri::render_other_pointer");
+        let output_scale = output.current_scale();
+        let output_pos = self.global_space.output_geometry(output).unwrap().loc;
+
+        // Check whether we need to draw the tablet cursor or the regular cursor.
+        let pointer_pos = self
+            .tablet_cursor_location
+            .unwrap_or_else(|| self.other_seat.get_pointer().unwrap().current_location());
+        let pointer_pos = pointer_pos - output_pos.to_f64();
+
+        // Get the render cursor to draw.
+        let cursor_scale = output_scale.integer_scale();
+        let render_cursor = self.cursor_manager.get_render_cursor(cursor_scale);
+
+        let output_scale = Scale::from(output.current_scale().fractional_scale());
+
+        match render_cursor {
+            RenderCursor::Hidden => (),
+            RenderCursor::Surface { surface, hotspot } => {
+                let pointer_pos =
+                    (pointer_pos - hotspot.to_f64()).to_physical_precise_round(output_scale);
+
+                push_elements_from_surface_tree(
+                    renderer,
+                    &surface,
+                    pointer_pos,
+                    output_scale,
+                    1.,
+                    Kind::Cursor,
+                    &mut |elem| push(elem.into()),
+                );
+            }
+            RenderCursor::Named {
+                icon,
+                scale,
+                cursor,
+            } => {
+                let (idx, frame) = cursor.frame(self.start_time.elapsed().as_millis() as u32);
+                let hotspot = XCursor::hotspot(frame).to_logical(scale);
+                let pointer_pos =
+                    (pointer_pos - hotspot.to_f64()).to_physical_precise_round(output_scale);
+
+                let texture = self.cursor_texture_cache.get(icon, scale, &cursor, idx);
+                match MemoryRenderBufferRenderElement::from_buffer(
+                    renderer,
+                    pointer_pos,
+                    &texture,
+                    None,
+                    None,
+                    None,
+                    Kind::Cursor,
+                ) {
+                    Ok(element) => push(element.into()),
+                    Err(err) => {
+                        warn!("error importing a cursor texture: {err:?}");
+                    }
+                }
+            }
+        }
+
+        if let Some(dnd_icon) = self.dnd_icon.as_ref() {
+            let pointer_pos =
+                (pointer_pos + dnd_icon.offset.to_f64()).to_physical_precise_round(output_scale);
+            push_elements_from_surface_tree(
+                renderer,
+                &dnd_icon.surface,
+                pointer_pos,
+                output_scale,
+                1.,
+                Kind::ScanoutCandidate,
+                &mut |elem| push(elem.into()),
+            );
+        }
+    }
+
     /// Checks if the pointer should be included on a window cast or screenshot.
     ///
     /// Returns `(cursor_global_pos, win_pos)` if the pointer should be included, or `None`
@@ -4079,6 +4160,7 @@ impl Niri {
         if include_pointer && self.pointer_visibility.is_visible() {
             self.render_pointer(renderer, output, &mut |elem| push(elem.into()));
         }
+        self.render_other_pointer(renderer, output, &mut |elem| push(elem.into()));
 
         // Next, the screen transition texture.
         {
