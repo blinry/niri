@@ -442,7 +442,20 @@ impl State {
         #[cfg(not(feature = "dbus"))]
         let _ = consumed_by_a11y;
 
-        let Some(Some(bind)) = self.niri.seat.get_keyboard().unwrap().input(
+        println!("{}", event.device().name());
+
+        let seat = if event
+            .device()
+            .name()
+            .ends_with("AT Translated Set 2 keyboard")
+        {
+            &self.niri.seat
+        } else {
+            &self.niri.other_seat
+        };
+
+        println!("{:?}", event.key_code());
+        let Some(Some(bind)) = seat.get_keyboard().unwrap().input(
             self,
             event.key_code(),
             event.state(),
@@ -488,6 +501,7 @@ impl State {
                     {
                         return FilterResult::Forward;
                     } else {
+                        print!("a");
                         return FilterResult::Intercept(None);
                     }
                 }
@@ -569,6 +583,8 @@ impl State {
                     this.niri.mru_apply_keyboard_commit();
                 }
 
+                print!("z");
+                print!("{res:?}");
                 res
             },
         ) else {
@@ -2412,41 +2428,6 @@ impl State {
     }
 
     fn on_pointer_motion<I: InputBackend>(&mut self, event: I::PointerMotionEvent) {
-        println!("motion, device {}", event.device().name());
-
-        if !event.device().name().ends_with("Touchpad") {
-            let serial = SERIAL_COUNTER.next_serial();
-            let pointer = self.niri.other_seat.get_pointer().unwrap();
-            let pos = pointer.current_location();
-            let new_pos = pos + event.delta();
-            let under = self.niri.contents_under(new_pos);
-
-            pointer.motion(
-                self,
-                under.surface.clone(),
-                &MotionEvent {
-                    location: new_pos,
-                    serial,
-                    time: event.time_msec(),
-                },
-            );
-
-            pointer.relative_motion(
-                self,
-                under.surface.clone(),
-                &RelativeMotionEvent {
-                    delta: event.delta(),
-                    delta_unaccel: event.delta_unaccel(),
-                    utime: event.time(),
-                },
-            );
-
-            pointer.frame(self);
-
-            self.niri.queue_redraw_all();
-            return;
-        }
-
         let was_inside_hot_corner = self.niri.pointer_inside_hot_corner;
         // Any of the early returns here mean that the pointer is not inside the hot corner.
         self.niri.pointer_inside_hot_corner = false;
@@ -2458,7 +2439,11 @@ impl State {
 
         let serial = SERIAL_COUNTER.next_serial();
 
-        let pointer = self.niri.seat.get_pointer().unwrap();
+        let pointer = if event.device().name().ends_with("Touchpad") {
+            self.niri.seat.get_pointer().unwrap()
+        } else {
+            self.niri.other_seat.get_pointer().unwrap()
+        };
 
         let pos = pointer.current_location();
 

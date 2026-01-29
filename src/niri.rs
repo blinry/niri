@@ -1245,6 +1245,7 @@ impl State {
         };
 
         let keyboard = self.niri.seat.get_keyboard().unwrap();
+        let other_keyboard = self.niri.other_seat.get_keyboard().unwrap();
         if self.niri.keyboard_focus != focus {
             trace!(
                 "keyboard focus changed from {:?} to {:?}",
@@ -1359,7 +1360,12 @@ impl State {
             }
 
             self.niri.keyboard_focus.clone_from(&focus);
-            keyboard.set_focus(self, focus.into_surface(), SERIAL_COUNTER.next_serial());
+            keyboard.set_focus(
+                self,
+                focus.clone().into_surface(),
+                SERIAL_COUNTER.next_serial(),
+            );
+            other_keyboard.set_focus(self, focus.into_surface(), SERIAL_COUNTER.next_serial());
 
             // FIXME: can be more granular.
             self.niri.queue_redraw_all();
@@ -2343,6 +2349,13 @@ impl Niri {
         let mut other_seat: Seat<State> = seat_state.new_wl_seat(&display_handle, "other");
         let pointer_handle = other_seat.add_pointer();
         pointer_handle.set_location(Point::new(300.0, 300.0));
+        other_seat
+            .add_keyboard(
+                config_.input.keyboard.xkb.to_xkb_config(),
+                config_.input.keyboard.repeat_delay.into(),
+                config_.input.keyboard.repeat_rate.into(),
+            )
+            .unwrap();
 
         let cursor_shape_manager_state = CursorShapeManagerState::new::<State>(&display_handle);
         let cursor_manager =
