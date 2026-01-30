@@ -2439,10 +2439,10 @@ impl State {
 
         let serial = SERIAL_COUNTER.next_serial();
 
-        let pointer = if event.device().name().ends_with("Touchpad") {
-            self.niri.seat.get_pointer().unwrap()
-        } else {
+        let pointer = if event.device().name().ends_with("MX Master 3") {
             self.niri.other_seat.get_pointer().unwrap()
+        } else {
+            self.niri.seat.get_pointer().unwrap()
         };
 
         let pos = pointer.current_location();
@@ -2782,7 +2782,7 @@ impl State {
     }
 
     fn on_pointer_button<I: InputBackend>(&mut self, event: I::PointerButtonEvent) {
-        if !event.device().name().ends_with("Touchpad") {
+        if event.device().name().ends_with("MX Master 3") {
             let pointer = self.niri.other_seat.get_pointer().unwrap();
             let serial = SERIAL_COUNTER.next_serial();
             let button_code = event.button_code();
